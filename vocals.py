@@ -116,10 +116,15 @@ def _sek(mm: str, ss: str) -> float:
 def _lies_datei(pfad: Path) -> str:
     roh = Path(pfad).read_bytes()
     kodierungen = ["utf-8-sig", "cp1252", "latin-1"]
-    # UTF-16 nimmt fast jede Bytefolge gerader Länge an. Für UTF-16 sprechen nur ein BOM
-    # oder Nullbytes, die in Text mit einem Byte pro Zeichen nicht vorkommen.
-    if roh.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)) or b"\x00" in roh:
+    # UTF-16 nimmt fast jede Bytefolge gerader Länge an. Für UTF-16 sprechen nur ein BOM, viele
+    # Nullbytes (Ziffern, Satzzeichen, lateinische Schrift) oder ein Nullbyte nach den meisten
+    # Zeilenumbrüchen. Das letzte gilt in jeder Schrift, auch in Thailändisch ohne Zeitstempel.
+    if (roh.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE))
+            or roh[1::2].count(0) > len(roh) // 16
+            or 2 * roh.count(b"\n\x00") > roh.count(b"\n")):
         kodierungen.insert(0, "utf-16")
+    elif b"\x00" in roh:  # ein verirrtes Nullbyte in UTF-8, oder eine einzelne Zeile in UTF-16
+        kodierungen.insert(1, "utf-16")
     for enc in kodierungen:
         try:
             text = roh.decode(enc)

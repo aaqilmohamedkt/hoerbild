@@ -65,6 +65,34 @@ class LyricsEncodingTests(unittest.TestCase):
     def test_utf16_without_bom(self):
         self.assert_lrc(LRC.encode("utf-16-le"))
 
+    def test_utf16_without_bom_in_other_scripts(self):
+        # UTF-8 accepts the bytes of the Cyrillic, Arabic, Hindi and Thai lines without an error.
+        for lines in (
+            ["Тихая река течёт сквозь ночной город", "Маленькая птица поёт свою песню"],
+            ["النهر الهادئ يجري في الليل", "طائر صغير يغني"],
+            ["शांत नदी रात में बहती है", "छोटी चिड़िया गाती है"],
+            ["แม่น้ำเงียบไหลในยามค่ำคืน", "นกน้อยร้องเพลง"],
+            ["夜の歌を静かに歌う小さな鳥たち", "静かな川"],
+            ["安静的河流穿过夜晚的城市", "小鸟在上面唱歌"],
+        ):
+            for newline in ("\n", "\r\n"):
+                with self.subTest(first=lines[0], newline=newline):
+                    timed = "".join(f"[00:0{i}.00]{line}{newline}" for i, line in enumerate(lines, 1))
+                    self.assert_lrc(timed.encode("utf-16-le"), lines)
+                    plain = "".join(line + newline for line in lines)
+                    self.assertEqual([z.text for z in self.read(plain.encode("utf-16-le")).zeilen], lines)
+
+    def test_stray_nul_byte_in_utf8(self):
+        raw = b"[00:01.00]sch\xc3\xb6n\x00\n"
+        self.assertEqual(len(raw) % 2, 0)
+        self.assert_lrc(raw, ["schön\x00"])
+
+    def test_nul_byte_at_the_end_of_utf8(self):
+        for text in (LRC, LRC.replace("la la", "la")):
+            raw = text.encode("utf-8") + b"\x00"
+            with self.subTest(size=len(raw)):
+                self.assertEqual([z.text for z in self.read(raw).zeilen][0], text[10:].split("\n")[0])
+
 
 if __name__ == "__main__":
     unittest.main()
